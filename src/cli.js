@@ -8,12 +8,19 @@ import { CronScheduler } from './cron.js';
 import { startServer } from './server.js';
 import { createPlannerTool } from './planner.js';
 import { createBackup, restoreBackup } from './maintenance.js';
+import { RetentionManager } from './retention.js';
 import { collectDiagnostics } from './diagnostics.js';
 
 const packageVersion = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 function parseArgs(argv) {
-  const [command, sub, ...rest] = argv;
+  const [command, maybeSub, ...tail] = argv;
+  let sub = maybeSub;
+  let rest = tail;
+  if (typeof maybeSub === 'string' && maybeSub.startsWith('--')) {
+    sub = null;
+    rest = [maybeSub, ...tail];
+  }
   const positional = [];
   const flags = {};
   for (let i = 0; i < rest.length; i += 1) {
@@ -53,6 +60,7 @@ async function main() {
   cron add|list|remove|enable|disable|run
   backup [--no-artifacts]
   restore <backupDir> --yes
+  cleanup [--dry-run]
   token
   dingtalk verify
 `);
@@ -144,6 +152,12 @@ async function main() {
       await engine.runTask(task.id);
       return print(store.get('tasks', task.id));
     }
+  }
+
+  if (args.command === 'cleanup') {
+    const retention = new RetentionManager(store, { pathsInfo: p, config });
+    print(await retention.runOnce({ dryRun: Boolean(args.flags['dry-run']) }));
+    return;
   }
 
   if (args.command === 'cron') {

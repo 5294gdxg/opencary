@@ -113,6 +113,34 @@ opencary dingtalk verify
 - `backups/`：本地备份；
 - `logs/`：日志目录。
 
+## 数据保留与自动清理
+
+服务启动后会执行一次保留清理，之后每 24 小时执行一次；也可以手动运行：
+
+```bash
+opencary cleanup --dry-run
+opencary cleanup
+```
+
+默认保留策略如下，均可在 `config.json` 的 `retention` 段调整：
+
+| 数据 | 默认保留 |
+| --- | --- |
+| 渠道/微信/钉钉/企微消息记录 | 30 天，最多 10000 条 |
+| Cron 运行记录 | 90 天，最多 5000 条 |
+| 审计日志 | 180 天，最多 20000 条 |
+| 邮件发件箱记录 | 90 天，最多 5000 条 |
+| 已完成、失败、取消的任务及步骤事件 | 90 天，最多 1000 个终态任务 |
+| 终态任务产物目录 | 随任务删除；无任务关联且超过 30 天的 `task_*` 孤儿目录一并清理 |
+| 已结束审批记录 | 90 天 |
+| 本地日志文件 | 14 天 |
+| 残留 Chromium 临时 Profile | 1 天 |
+| 备份目录 | 30 天，且至少保留最新 7 份 |
+
+`queued`、`running`、`waiting_approval`、`waiting_model`、`paused` 状态的任务不会被自动删除。管理 API 为 `GET /api/maintenance/retention` 和 `POST /api/maintenance/cleanup`，后者支持 `{"dryRun":true}`。
+
+当前渠道机器人不会把全部历史消息反复塞入模型上下文；AI 工作任务只使用本次请求和该任务检查点中的步骤结果。消息表主要用于去重、审计和问题追踪，清理后不影响运行中任务。systemd/journald 自身日志需通过 `journalctl --vacuum-time=14d` 或 journald 配置单独限制。
+
 ## systemd 安装
 
 ```bash

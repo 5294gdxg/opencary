@@ -1,6 +1,6 @@
 {
   "name": "opencary",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": false,
   "type": "module",
   "description": "OpenCary - self-hosted durable work-task agent runtime",

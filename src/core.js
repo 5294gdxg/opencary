@@ -46,6 +46,28 @@ export const DEFAULT_CONFIG = {
     tickSeconds: 30,
     lockMinutes: 10,
   },
+  retention: {
+    enabled: process.env.OPENCARY_RETENTION_ENABLED !== 'false',
+    runOnStart: true,
+    intervalHours: 24,
+    messagesDays: 30,
+    messagesMax: 10000,
+    cronRunsDays: 90,
+    cronRunsMax: 5000,
+    auditDays: 180,
+    auditMax: 20000,
+    outboxDays: 90,
+    outboxMax: 5000,
+    tasksDays: 90,
+    tasksMax: 1000,
+    orphanArtifactsDays: 30,
+    approvalsDays: 90,
+    logsDays: 14,
+    browserTempDays: 1,
+    backupsDays: 30,
+    backupCount: 7,
+    deleteTaskArtifacts: true,
+  },
   models: {
     requiredLevelForWork: 'L3',
     defaultModelId: '',
@@ -147,6 +169,7 @@ export function loadConfig() {
     config.browser.wsUrl = process.env.OPENCARY_BROWSER_WS_URL || process.env.OPENCARY_BROWSER_WS_ENDPOINT;
   }
   if (process.env.OPENCARY_CHROMIUM_PATH) config.browser.executablePath = process.env.OPENCARY_CHROMIUM_PATH;
+  if (process.env.OPENCARY_RETENTION_ENABLED === 'false') config.retention.enabled = false;
 
   if (process.env.OPENCARY_API_KEY) {
     const baseUrl = process.env.OPENCARY_BASE_URL || 'https://api.openai.com/v1';
@@ -242,6 +265,14 @@ export function createStore() {
       db[coll] = (db[coll] || []).filter((x) => x.id !== docId);
       persist();
       return db[coll].length < before;
+    },
+    deleteMany(coll, predicate) {
+      const before = db[coll]?.length || 0;
+      if (!before) return 0;
+      db[coll] = db[coll].filter((doc) => !predicate(doc));
+      const removed = before - db[coll].length;
+      if (removed) persist();
+      return removed;
     },
     save() {
       persist();

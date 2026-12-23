@@ -38,6 +38,22 @@ export function channelDoctor(config) {
   ];
 }
 
+const MESSAGE_DEDUP_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MESSAGE_DEDUP_MAX = 10000;
+const NOTIFICATION_DEDUP_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const NOTIFICATION_DEDUP_MAX = 5000;
+
+function pruneDedupMap(map, ttlMs, maxSize, now = Date.now()) {
+  for (const [key, seenAt] of map) {
+    if (now - seenAt > ttlMs) map.delete(key);
+  }
+  while (map.size >= maxSize) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
+  }
+}
+
 function compactResult(value) {
   if (value == null) return '';
   if (typeof value === 'string') return value;
@@ -74,7 +90,19 @@ export class ChannelRouter {
     this.store = store;
     this.engine = engine;
     this.config = config;
-    this.seen = new Set();
+    this.seen = new Map();
+  }
+
+  isDuplicateMessageId(messageId, now = Date.now()) {
+    pruneDedupMap(this.seen, MESSAGE_DEDUP_TTL_MS, MESSAGE_DEDUP_MAX, now);
+    const seenAt = this.seen.get(messageId);
+    return Boolean(seenAt && now - seenAt <= MESSAGE_DEDUP_TTL_MS);
+  }
+
+  rememberMessageId(messageId, now = Date.now()) {
+    this.seen.delete(messageId);
+    this.seen.set(messageId, now);
+    pruneDedupMap(this.seen, MESSAGE_DEDUP_TTL_MS, MESSAGE_DEDUP_MAX, now);
   }
 
   resolveTask(token) {
@@ -160,7 +188,7 @@ export class ChannelRouter {
 
   async handle(message) {
     const messageId = message.messageId || id('inmsg');
-    if (this.seen.has(messageId) || this.store.list('messages').some((m) => m.messageId === messageId)) {
+    if (this.isDuplicateMessageId(messageId) || this.store.list('messages').some((m) => m.messageId === messageId)) {
       return { duplicate: true, reply: null };
     }
     const normalized = {
@@ -176,7 +204,7 @@ export class ChannelRouter {
       replyEndpoint: message.replyEndpoint || '',
       raw: message.raw || null,
     };
-    this.seen.add(messageId);
+    this.rememberMessageId(messageId);
     this.store.insert('messages', normalized);
     audit(this.store, 'message.inbound', { channel: normalized.channel, chatId: normalized.chatId });
 
@@ -234,7 +262,7 @@ export class ChannelManager {
     this.config = config;
     this.router = new ChannelRouter(store, engine, config);
     this.adapters = new Map();
-    this.notifiedKeys = new Set();
+    this.notifiedKeys = new Map();
 
     this.engine.events?.on('update', (task) => {
       this.notifyTask(task).catch((error) => {
@@ -246,6 +274,7 @@ export class ChannelManager {
   async notifyTask(task) {
     if (!task?.input?.replyEndpoint || !['completed', 'failed', 'waiting_approval', 'waiting_model'].includes(task.status)) return;
     const key = `${task.id}:${task.status}:${task.checkpoint}:${task.finishedAt || task.updatedAt}`;
+    pruneDedupMap(this.notifiedKeys, NOTIFICATION_DEDUP_TTL_MS, NOTIFICATION_DEDUP_MAX);
     if (this.notifiedKeys.has(key) || task.lastNotificationKey === key) return;
     const content = formatTaskUpdate(task);
     if (!content) return;
@@ -258,7 +287,8 @@ export class ChannelManager {
       replyEndpoint: task.input.replyEndpoint,
       senderId: task.input.replySenderId,
     }, content);
-    this.notifiedKeys.add(key);
+    this.notifiedKeys.delete(key);
+    this.notifiedKeys.set(key, Date.now());
     this.store.update('tasks', task.id, { lastNotificationKey: key });
     audit(this.store, 'channel.notified', { taskId: task.id, channel, status: task.status });
   }

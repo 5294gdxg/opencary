@@ -3,6 +3,56 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { paths, nowIso } from './core.js';
 
+const packageVersion = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+const BACKUP_STAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}/;
+
+function backupTime(name, fallbackMtime) {
+  const match = name.match(/^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})(?:-(\d{1,3}))?Z?$/);
+  if (match) {
+    const [, date, hour, minute, second, ms = '0'] = match;
+    const parsed = Date.parse(`${date}T${hour}:${minute}:${second}.${ms.padEnd(3, '0')}Z`);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallbackMtime;
+}
+
+export function pruneBackups(backupRoot, { retention = 7, maxAgeDays = 30, now = new Date(), dryRun = false } = {}) {
+  const removed = [];
+  const errors = [];
+  if (!fs.existsSync(backupRoot)) return { removed, errors };
+
+  const cutoff = now.getTime() - Number(maxAgeDays) * 24 * 60 * 60 * 1000;
+  const backups = fs.readdirSync(backupRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && BACKUP_STAMP_PATTERN.test(entry.name))
+    .map((entry) => {
+      const fullPath = path.join(backupRoot, entry.name);
+      const stat = fs.statSync(fullPath);
+      return { name: entry.name, fullPath, mtime: backupTime(entry.name, stat.mtimeMs) };
+    })
+    .sort((a, b) => b.mtime - a.mtime);
+
+  const expired = Number(maxAgeDays) > 0
+    ? backups.filter((item) => item.mtime < cutoff)
+    : [];
+  const excess = Number.isInteger(retention) && retention > 0
+    ? backups.slice(retention)
+    : [];
+  const removable = new Map();
+  for (const item of [...expired, ...excess]) removable.set(item.fullPath, item);
+
+  for (const item of removable.values()) {
+    removed.push(item.fullPath);
+    if (!dryRun) {
+      try {
+        fs.rmSync(item.fullPath, { recursive: true, force: true });
+      } catch (error) {
+        errors.push({ backup: item.name, error: error.message });
+      }
+    }
+  }
+  return { removed, errors };
+}
+
 function sha256(file) {
   const hash = crypto.createHash('sha256');
   hash.update(fs.readFileSync(file));
@@ -32,7 +82,7 @@ export function createBackup({ includeArtifacts = true, retention = 7 } = {}) {
 
   const manifest = {
     createdAt: nowIso(),
-    version: '0.5.1',
+    version: packageVersion,
     includeArtifacts,
     files,
     restoreHint: '停止 OpenCary 后，将 config.json 和 db.json 复制回数据目录；artifacts/ 复制到对应目录。',
@@ -40,16 +90,15 @@ export function createBackup({ includeArtifacts = true, retention = 7 } = {}) {
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2), { mode: 0o600 });
 
   const backupRoot = path.join(p.root, 'backups');
-  const backups = fs.readdirSync(backupRoot, { withFileTypes: true })
-    .filter((e) => e.isDirectory())
-    .map((e) => ({ name: e.name, mtime: fs.statSync(path.join(backupRoot, e.name)).mtimeMs }))
-    .sort((a, b) => b.mtime - a.mtime);
+  const before = fs.existsSync(backupRoot)
+    ? fs.readdirSync(backupRoot, { withFileTypes: true }).filter((e) => e.isDirectory()).length
+    : 1;
+  pruneBackups(backupRoot, { retention, maxAgeDays: 30 });
+  const retained = fs.existsSync(backupRoot)
+    ? fs.readdirSync(backupRoot, { withFileTypes: true }).filter((e) => e.isDirectory()).length
+    : 0;
 
-  for (const old of backups.slice(retention)) {
-    fs.rmSync(path.join(backupRoot, old.name), { recursive: true, force: true });
-  }
-
-  return { dir, files, retained: Math.min(backups.length, retention) };
+  return { dir, files, retained, previousCount: before };
 }
 
 export function restoreBackup(backupDir, { yes = false, includeArtifacts = true } = {}) {

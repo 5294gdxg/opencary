@@ -12,6 +12,7 @@ import { ChannelManager, channelDoctor } from './channels.js';
 import { sendSmtpEmail } from './email.js';
 import { createPlannerTool } from './planner.js';
 import { RecoveryMonitor } from './recovery.js';
+import { RetentionManager } from './retention.js';
 import { listTools } from './tools.js';
 import { browserManager } from './capabilities/browser.js';
 import { collectDiagnostics } from './diagnostics.js';
@@ -24,6 +25,7 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, '..', 'public');
+const packageVersion = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version;
 
 function json(res, status, data) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
@@ -103,6 +105,7 @@ export function createServer() {
   const cron = new CronScheduler(store, engine, config);
   const channels = new ChannelManager(store, engine, config);
   const recovery = new RecoveryMonitor(engine);
+  const retention = new RetentionManager(store, { pathsInfo, config });
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${config.server.host}:${config.server.port}`);
@@ -130,7 +133,7 @@ export function createServer() {
       }
 
       if (url.pathname === '/api/health' && req.method === 'GET') {
-        return json(res, 200, { ok: true, version: '0.5.1', time: new Date().toISOString() });
+        return json(res, 200, { ok: true, version: packageVersion, time: new Date().toISOString() });
       }
 
       if (url.pathname === '/api/ready' && req.method === 'GET') {
@@ -260,6 +263,7 @@ export function createServer() {
         engine.config = config;
         channels.config = config;
         channels.router.config = config;
+        retention.config = config;
         audit(store, 'config.updated', { sections: Object.keys(body) });
         return json(res, 200, { ok: true, config: publicConfig(config) });
       }
@@ -428,6 +432,16 @@ export function createServer() {
         return json(res, 200, store.list('audit').slice(-200).reverse());
       }
 
+      if (url.pathname === '/api/maintenance/retention' && req.method === 'GET') {
+        return json(res, 200, { settings: retention.settings });
+      }
+
+      if (url.pathname === '/api/maintenance/cleanup' && req.method === 'POST') {
+        const body = await readBody(req);
+        const report = await retention.runOnce({ dryRun: Boolean(body.dryRun) });
+        return json(res, 200, report);
+      }
+
       if (url.pathname === '/api/email/test' && req.method === 'POST') {
         const body = await readBody(req);
         const result = await sendEmail({ to: body.to, subject: 'OpenCary 测试邮件', text: body.text || 'OpenCary SMTP 配置测试成功。' });
@@ -440,12 +454,12 @@ export function createServer() {
     }
   });
 
-  return { server, config, store, engine, cron, channels, recovery, paths: pathsInfo };
+  return { server, config, store, engine, cron, channels, recovery, retention, paths: pathsInfo };
 }
 
 export function startServer() {
   const app = createServer();
-  const { server, config, cron, channels, recovery } = app;
+  const { server, config, cron, channels, recovery, retention } = app;
   const loopbackHosts = new Set(['127.0.0.1', '::1', 'localhost']);
 
   if (!loopbackHosts.has(config.server.host) && !config.auth?.enabled && process.env.OPENCARY_ALLOW_INSECURE_REMOTE !== '1') {
@@ -457,11 +471,13 @@ export function startServer() {
 
   cron.start();
   recovery.start();
+  retention.start();
   channels.start().catch((error) => console.error('[channels]', error.message));
 
   const shutdown = async () => {
     cron.stop();
     recovery.stop();
+    retention.stop();
     channels.stop();
     await browserManager.closeAll().catch(() => {});
     server.close(() => process.exit(0));
