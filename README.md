@@ -4,6 +4,9 @@ OpenCary 是独立、自托管、以“持久化工作任务”为核心的 Agen
 
 > 当前为测试预览版。钉钉 Stream 与企业微信回调代码闭环已完成，但真实收发仍需企业应用凭证、公网 HTTPS 回调和发布环境；微信 ClawBot 及企业业务系统写操作仍需单独验证授权、协议和审计。
 
+> **⚠️ TESTING AND EVALUATION ONLY — NOT PRODUCTION-READY.**  
+> OpenCary is provided “AS IS”, without warranty of any kind. It may contain bugs, security weaknesses, integration failures, or data-loss risks. Do not use it for unreviewed high-risk operations or production workloads without isolated testing, backups, access control, monitoring, and legal/compliance review. Use is solely at your own risk. See [DISCLAIMER.md](DISCLAIMER.md).
+
 ## 能力
 
 - OpenAI 兼容多 Provider、多 Key、多模型池。
