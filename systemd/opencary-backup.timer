@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily OpenCary backup
+
+[Timer]
+OnCalendar=03:17
+Persistent=true
+RandomizedDelaySec=900
+
+[Install]
+WantedBy=timers.target

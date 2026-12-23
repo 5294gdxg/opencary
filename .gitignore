@@ -1,0 +1,29 @@
+node_modules/
+.git/
+*.log
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Build and release artifacts
+opencary-*.tgz
+opencary-*.tar.gz
+dist/
+build/
+
+# Local runtime data and generated artifacts
+data/
+.opencary/
+artifacts/
+backups/
+config.json
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3

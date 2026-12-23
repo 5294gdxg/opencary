@@ -1,0 +1,762 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OpenCary Console</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f5f7fb;
+    --panel: #ffffff;
+    --text: #172033;
+    --muted: #667085;
+    --line: #e4e7ec;
+    --brand: #2457d6;
+    --brand-dark: #1d44aa;
+    --ok: #067647;
+    --warn: #b54708;
+    --danger: #b42318;
+    --shadow: 0 12px 32px rgba(16, 24, 40, .08);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { background: #101828; color: #fff; padding: 18px 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  header strong { font-size: 18px; letter-spacing: .3px; }
+  header span { color: #98a2b3; font-size: 13px; }
+  main { max-width: 1180px; margin: 28px auto; padding: 0 20px; display: grid; gap: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 22px; }
+  .card h2 { margin: 0 0 14px; font-size: 17px; }
+  .card h3 { margin: 18px 0 8px; font-size: 15px; }
+  .card p { color: var(--muted); margin: 6px 0 14px; }
+  label { display: grid; gap: 6px; margin: 12px 0; font-weight: 600; font-size: 13px; }
+  input, select, textarea { width: 100%; border: 1px solid #d0d5dd; border-radius: 9px; padding: 10px 11px; font: inherit; background: #fff; color: var(--text); }
+  textarea { min-height: 88px; resize: vertical; }
+  button { border: 0; border-radius: 9px; padding: 10px 15px; background: var(--brand); color: #fff; font-weight: 700; cursor: pointer; }
+  button:hover { background: var(--brand-dark); }
+  button.secondary { background: #eef2ff; color: #243b9c; }
+  button.danger { background: #fee4e2; color: var(--danger); }
+  button.ghost { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.22); }
+  button.small { padding: 6px 10px; font-size: 12px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .status { display: inline-flex; align-items: center; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 700; background: #eef2f6; color: #475467; }
+  .status.completed, .status.success, .status.ready { background: #dcfae6; color: var(--ok); }
+  .status.failed, .status.cancelled { background: #fee4e2; color: var(--danger); }
+  .status.waiting_approval, .status.waiting_model, .status.running, .status.queued { background: #fef0c7; color: var(--warn); }
+  pre { background: #0b1220; color: #d5e3ff; padding: 14px; border-radius: 10px; overflow: auto; max-height: 320px; font-size: 12px; white-space: pre-wrap; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; border-bottom: 1px solid var(--line); padding: 10px 8px; vertical-align: top; font-size: 13px; }
+  th { color: var(--muted); font-weight: 700; }
+  .chat { display: grid; gap: 10px; }
+  .bubble { padding: 10px 12px; border-radius: 10px; max-width: 88%; white-space: pre-wrap; }
+  .user { background: #eaf0ff; justify-self: end; }
+  .bot { background: #f2f4f7; justify-self: start; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .banner { border-radius: 10px; padding: 11px 13px; margin: 12px 0; font-size: 13px; font-weight: 650; border: 1px solid transparent; display: none; }
+  .banner.show { display: block; }
+  .banner.ok { background: #ecfdf3; color: var(--ok); border-color: #abefc6; }
+  .banner.warn { background: #fffaeb; color: var(--warn); border-color: #fedf89; }
+  .banner.danger { background: #fef3f2; color: var(--danger); border-color: #fda29b; }
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(16,24,40,.58); display: grid; place-items: center; z-index: 50; padding: 20px; }
+  .modal { width: min(720px, 100%); max-height: 90vh; overflow: auto; box-shadow: 0 24px 64px rgba(0,0,0,.28); }
+  .steps { display: flex; gap: 8px; margin: 10px 0 18px; flex-wrap: wrap; }
+  .step-pill { font-size: 12px; padding: 4px 9px; border-radius: 999px; background: #eef2f6; color: var(--muted); font-weight: 700; }
+  .step-pill.active { background: #eaf0ff; color: var(--brand-dark); }
+  .wizard-step[hidden] { display: none; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } header { align-items: flex-start; flex-direction: column; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <strong>OpenCary</strong>
+    <div class="muted" style="color:#98a2b3" data-i18n="headerSubtitle">Self-hosted durable work-agent · Test preview</div>
+  </div>
+  <div class="row">
+    <button class="ghost small" id="langToggle" onclick="toggleLanguage()">中文</button>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2 data-i18n="modelTitle">1. Models and capability gate</h2>
+    <p data-i18n="modelDesc">OpenAI-compatible providers are supported. Keys are stored only in the local data directory and are never included in source packages.</p>
+    <div id="modelBanner" class="banner"></div>
+    <label style="max-width:360px"><span data-i18n="providerPreset">Provider preset</span>
+      <select id="providerPreset" onchange="applyPreset('')">
+        <option value="custom">Custom / OpenAI-compatible</option>
+        <option value="deepseek">DeepSeek</option>
+        <option value="zhipu">Zhipu GLM</option>
+        <option value="moonshot">Moonshot Kimi</option>
+        <option value="qwen">Alibaba Qwen / DashScope</option>
+        <option value="siliconflow">SiliconFlow</option>
+        <option value="openai">OpenAI</option>
+      </select>
+    </label>
+    <div class="grid">
+      <label><span data-i18n="providerName">Provider name</span><input id="providerName" value="default" /></label>
+      <label><span data-i18n="baseUrl">Base URL</span><input id="baseUrl" placeholder="https://api.example.com/v1" /></label>
+      <label><span data-i18n="modelIds">Model IDs, comma separated</span><input id="models" placeholder="model-a,model-b" /></label>
+      <label><span data-i18n="apiKeys">API keys, comma separated</span><input id="apiKeys" type="password" placeholder="sk-..." autocomplete="new-password" /></label>
+      <label><span data-i18n="defaultModel">Default work model</span><select id="defaultModelId"></select></label>
+      <label class="row" style="grid-template-columns:auto 1fr;align-items:center;margin-top:24px">
+        <input id="declarePlanning" type="checkbox" style="width:auto" />
+        <span data-i18n="declarePlanning">Provider confirms tool calling and planning support</span>
+      </label>
+    </div>
+    <div class="row">
+      <button onclick="saveModel()" data-i18n="saveModel">Save model pool</button>
+      <button class="secondary" onclick="checkModel('L3')" data-i18n="testWorkModel">Test L3 work model</button>
+      <button class="secondary" onclick="loadCapabilities()" data-i18n="refreshCapabilities">Refresh evaluation</button>
+      <span id="modelMsg" class="muted"></span>
+    </div>
+    <details style="margin-top:12px">
+      <summary class="muted" data-i18n="rawDiagnostics">Raw capability diagnostics</summary>
+      <pre id="capResult" style="margin-top:10px">Not evaluated yet.</pre>
+    </details>
+    <details style="margin-top:10px">
+      <summary class="muted" data-i18n="errorCatalog">Common model errors and actions</summary>
+      <table style="margin-top:10px">
+        <thead><tr><th data-i18n="errorCode">Code</th><th>HTTP</th><th data-i18n="errorMeaning">Meaning</th><th data-i18n="errorAction">Recommended action</th></tr></thead>
+        <tbody id="errorRows"></tbody>
+      </table>
+    </details>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2 data-i18n="taskTitle">2. Create a task</h2>
+      <label><span data-i18n="template">Template</span>
+        <select id="template">
+          <option value="agent_request" data-i18n="tplAgent">AI work task (requires L3 model)</option>
+          <option value="system_inspection" data-i18n="tplInspect">Read-only system inspection</option>
+          <option value="note" data-i18n="tplNote">Write Markdown note</option>
+          <option value="email" data-i18n="tplEmail">Send email (approval required)</option>
+        </select>
+      </label>
+      <label><span data-i18n="taskTitleLabel">Title</span><input id="title" placeholder="For example: check service health" /></label>
+      <div id="agentFields">
+        <label><span data-i18n="requestLabel">Work request</span><textarea id="agentRequest" placeholder="Describe the complete task, expected files, and approval-sensitive actions."></textarea></label>
+      </div>
+      <div id="noteFields" hidden>
+        <label><span data-i18n="noteName">Note file name</span><input id="noteName" placeholder="daily-note" /></label>
+        <label><span data-i18n="noteContent">Note content</span><textarea id="noteContent"></textarea></label>
+      </div>
+      <div id="emailFields" hidden>
+        <label><span data-i18n="mailTo">Recipient</span><input id="mailTo" placeholder="user@example.com" /></label>
+        <label><span data-i18n="mailSubject">Subject</span><input id="mailSubject" /></label>
+        <label><span data-i18n="mailText">Body</span><textarea id="mailText"></textarea></label>
+      </div>
+      <button onclick="createTask()" data-i18n="createTask">Create and execute</button>
+      <span id="taskMsg" class="muted"></span>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="chatTitle">3. Chat entry</h2>
+      <p data-i18n="chatDesc">Simple commands such as inspection and task list remain available without an L3 model. Natural-language work tasks require the model gate.</p>
+      <div id="chat" class="chat">
+        <div class="bubble bot" data-i18n="chatWelcome">OpenCary console is ready.</div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <input id="chatInput" data-i18n-placeholder="chatPlaceholder" placeholder="Type a message and press Enter" onkeydown="if(event.key==='Enter')sendChat()" />
+        <button onclick="sendChat()" data-i18n="send">Send</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2 data-i18n="approvalTitle">4. Approvals and checkpoints</h2>
+    <div class="row" style="margin-bottom:12px">
+      <button class="secondary small" onclick="loadTasks()" data-i18n="refreshTasks">Refresh tasks</button>
+      <span class="muted" data-i18n="approvalHint">High-risk email, external writes, and enterprise data changes require approval.</span>
+    </div>
+    <table>
+      <thead><tr><th data-i18n="taskCol">Task</th><th data-i18n="statusCol">Status</th><th data-i18n="stepsCol">Step</th><th data-i18n="actionsCol">Actions</th><th data-i18n="resultCol">Result / error</th></tr></thead>
+      <tbody id="taskRows"></tbody>
+    </table>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2 data-i18n="cronTitle">5. Scheduled tasks</h2>
+      <p data-i18n="cronDesc">Five-field cron expressions are supported. Example: <code>*/30 * * * *</code> runs every 30 minutes.</p>
+      <label><span data-i18n="cronName">Name</span><input id="cronName" placeholder="Daily inspection" /></label>
+      <label><span data-i18n="cronExpr">Cron expression</span><input id="cronExpr" placeholder="0 9 * * *" /></label>
+      <button onclick="addCron()" data-i18n="addCron">Add scheduled inspection</button>
+      <table style="margin-top:14px"><tbody id="cronRows"></tbody></table>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="browserTitle">6. Browser runtime</h2>
+      <p id="browserStatus" class="muted" data-i18n="browserChecking">Checking browser runtime…</p>
+      <p class="muted" data-i18n="browserEnvHint">Local Chromium is the default. For a cloud browser, set OPENCARY_BROWSER_WS_URL or OPENCARY_CDP_URL before startup. Never expose an unauthenticated CDP port to the public Internet.</p>
+      <pre id="browserDetail" hidden></pre>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2 data-i18n="integrationsTitle">7. Channels, search and email</h2>
+    <div id="channels"></div>
+
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0" />
+    <h3 data-i18n="dingtalkTitle">DingTalk Stream</h3>
+    <p class="muted" data-i18n="dingtalkDesc">Requires enterprise Client ID, Client Secret, bot capability, Stream mode, and publication.</p>
+    <label class="row" style="grid-template-columns:auto 1fr;align-items:center">
+      <input id="dtEnabled" type="checkbox" style="width:auto" /> <span data-i18n="enableDingTalk">Enable DingTalk Stream</span>
+    </label>
+    <div class="grid">
+      <label><span>Client ID</span><input id="dtClientId" autocomplete="off" /></label>
+      <label><span data-i18n="robotCode">Robot code (optional)</span><input id="dtRobotCode" autocomplete="off" /></label>
+    </div>
+    <label><span>Client Secret</span><input id="dtClientSecret" type="password" placeholder="Saved; leave blank to keep unchanged" /></label>
+    <label class="row" style="grid-template-columns:auto 1fr;align-items:center">
+      <input id="dtApprovalEnabled" type="checkbox" style="width:auto" /> <span data-i18n="enableChatApproval">Allow chat approval</span>
+    </label>
+    <label><span data-i18n="dingtalkApprovers">Approver staff IDs, comma separated; empty denies chat approval</span><input id="dtApprovers" placeholder="staffId1,staffId2" /></label>
+    <button class="secondary" onclick="saveDingTalk()" data-i18n="saveDingTalk">Save DingTalk</button>
+
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0" />
+    <h3 data-i18n="wecomTitle">WeCom self-built application</h3>
+    <p class="muted"><span data-i18n="callbackUrl">Callback URL:</span> <code id="wecomCallbackUrl"></code></p>
+    <label class="row" style="grid-template-columns:auto 1fr;align-items:center">
+      <input id="wcEnabled" type="checkbox" style="width:auto" /> <span data-i18n="enableWeCom">Enable WeCom callback</span>
+    </label>
+    <div class="grid">
+      <label><span>CorpID</span><input id="wcCorpId" autocomplete="off" /></label>
+      <label><span>AgentId</span><input id="wcAgentId" autocomplete="off" /></label>
+    </div>
+    <div class="grid">
+      <label><span>Token</span><input id="wcToken" autocomplete="off" /></label>
+      <label><span>EncodingAESKey</span><input id="wcAesKey" type="password" placeholder="43-character EncodingAESKey" /></label>
+    </div>
+    <label><span>Secret</span><input id="wcSecret" type="password" placeholder="Saved; leave blank to keep unchanged" /></label>
+    <label class="row" style="grid-template-columns:auto 1fr;align-items:center">
+      <input id="wcApprovalEnabled" type="checkbox" style="width:auto" /> <span data-i18n="enableChatApproval">Allow chat approval</span>
+    </label>
+    <label><span data-i18n="wecomApprovers">Approver user IDs, comma separated</span><input id="wcApprovers" placeholder="userid1,userid2" /></label>
+    <button class="secondary" onclick="saveWeCom()" data-i18n="saveWeCom">Save WeCom</button>
+
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0" />
+    <h3 data-i18n="searchTitle">Web search</h3>
+    <label><span>Tavily API Key</span><input id="searchKey" type="password" placeholder="Leave blank to use TAVILY_API_KEY" /></label>
+    <button class="secondary" onclick="saveSearch()" data-i18n="saveSearch">Save search</button>
+
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0" />
+    <h3>SMTP</h3>
+    <label><span data-i18n="smtpHost">SMTP host</span><input id="smtpHost" placeholder="smtp.example.com" /></label>
+    <div class="grid">
+      <label><span data-i18n="port">Port</span><input id="smtpPort" value="465" /></label>
+      <label><span data-i18n="account">Account</span><input id="smtpUser" /></label>
+    </div>
+    <p class="muted" data-i18n="smtpHint">The password is provided through OPENCARY_SMTP_PASS. The test build uses dry-run mode until SMTP mode is explicitly enabled.</p>
+    <button class="secondary" onclick="saveEmail()" data-i18n="saveEmail">Save email settings</button>
+  </section>
+</main>
+
+<div id="wizard" class="modal-backdrop" hidden>
+  <div class="card modal">
+    <h2 data-i18n="wizardTitle">OpenCary setup wizard</h2>
+    <div class="steps">
+      <span class="step-pill active" data-step-pill="0">1</span>
+      <span class="step-pill" data-step-pill="1">2</span>
+      <span class="step-pill" data-step-pill="2">3</span>
+    </div>
+
+    <div class="wizard-step" data-step="0">
+      <h3 data-i18n="welcomeTitle">Welcome</h3>
+      <p data-i18n="welcomeDesc">OpenCary is a self-hosted, persistent work-task runtime. Choose your language. You can change it later in the header.</p>
+      <label><span data-i18n="language">Language</span>
+        <select id="wizardLang">
+          <option value="en">English</option>
+          <option value="zh-CN">简体中文</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="wizard-step" data-step="1" hidden>
+      <h3 data-i18n="wizardModelTitle">Work model gate</h3>
+      <p data-i18n="wizardModelDesc">Simple inspection, notes, and approval templates do not require planning models. AI work tasks require a model with chat, tool calling, and planning capabilities. Missing quota, invalid keys, 429 rate limits, timeouts, and provider outages are shown before task creation.</p>
+      <label><span data-i18n="providerPreset">Provider preset</span>
+        <select id="wizardPreset" onchange="applyPreset('wizard')">
+          <option value="custom">Custom / OpenAI-compatible</option>
+          <option value="deepseek">DeepSeek</option>
+          <option value="zhipu">Zhipu GLM</option>
+          <option value="moonshot">Moonshot Kimi</option>
+          <option value="qwen">Alibaba Qwen / DashScope</option>
+          <option value="siliconflow">SiliconFlow</option>
+          <option value="openai">OpenAI</option>
+        </select>
+      </label>
+      <label><span>Base URL</span><input id="wizardBaseUrl" placeholder="https://api.example.com/v1" /></label>
+      <label><span data-i18n="modelIds">Model IDs</span><input id="wizardModels" placeholder="glm-4-flash,model-name" /></label>
+      <label><span>API Key</span><input id="wizardApiKey" type="password" autocomplete="new-password" /></label>
+      <label class="row" style="grid-template-columns:auto 1fr;align-items:center">
+        <input id="wizardDeclarePlanning" type="checkbox" style="width:auto" />
+        <span data-i18n="declarePlanning">Provider confirms tool calling and planning support</span>
+      </label>
+      <p class="muted" data-i18n="wizardSkipModel">You can skip this and configure the model later. AI work tasks stay blocked until the gate passes.</p>
+    </div>
+
+    <div class="wizard-step" data-step="2" hidden>
+      <h3 data-i18n="wizardBrowserTitle">Browser and channels</h3>
+      <p data-i18n="wizardBrowserDesc">Local Chromium is used by default. For a cloud browser, configure OPENCARY_BROWSER_WS_URL or OPENCARY_CDP_URL in the service environment and restart.</p>
+      <p data-i18n="wizardChannelsDesc">DingTalk, WeCom, and external bridge channels can be configured later. Real callbacks require credentials, publication, and HTTPS where applicable.</p>
+      <p class="muted" data-i18n="wizardTestNote">This is a test preview. Do not expose the unauthenticated console to the public Internet.</p>
+    </div>
+
+    <div class="row" style="justify-content:flex-end;margin-top:18px">
+      <button class="secondary" id="wizardPrev" onclick="wizardPrev()" data-i18n="back">Back</button>
+      <button id="wizardNext" onclick="wizardNext()" data-i18n="next">Next</button>
+      <button id="wizardFinish" onclick="finishWizard()" hidden data-i18n="finish">Finish</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const I18N = {
+  en: {
+    headerSubtitle: 'Self-hosted durable work-agent · Test preview',
+    modelTitle: '1. Models and capability gate',
+    modelDesc: 'OpenAI-compatible providers are supported. Keys are stored only in the local data directory and are never included in source packages.',
+    providerPreset: 'Provider preset', errorCatalog: 'Common model errors and actions', errorCode: 'Code', errorMeaning: 'Meaning', errorAction: 'Recommended action',
+    providerName: 'Provider name', baseUrl: 'Base URL', modelIds: 'Model IDs, comma separated', apiKeys: 'API keys, comma separated',
+    defaultModel: 'Default work model', declarePlanning: 'Provider confirms tool calling and planning support',
+    saveModel: 'Save model pool', testWorkModel: 'Test L3 work model', refreshCapabilities: 'Refresh evaluation', rawDiagnostics: 'Raw capability diagnostics',
+    taskTitle: '2. Create a task', template: 'Template', tplAgent: 'AI work task (requires L3 model)', tplInspect: 'Read-only system inspection', tplNote: 'Write Markdown note', tplEmail: 'Send email (approval required)',
+    taskTitleLabel: 'Title', requestLabel: 'Work request', noteName: 'Note file name', noteContent: 'Note content', mailTo: 'Recipient', mailSubject: 'Subject', mailText: 'Body', createTask: 'Create and execute',
+    chatTitle: '3. Chat entry', chatDesc: 'Simple commands such as inspection and task list remain available without an L3 model. Natural-language work tasks require the model gate.', chatWelcome: 'OpenCary console is ready.', chatPlaceholder: 'Type a message and press Enter', send: 'Send',
+    approvalTitle: '4. Approvals and checkpoints', refreshTasks: 'Refresh tasks', approvalHint: 'High-risk email, external writes, and enterprise data changes require approval.',
+    taskCol: 'Task', statusCol: 'Status', stepsCol: 'Step', actionsCol: 'Actions', resultCol: 'Result / error',
+    cronTitle: '5. Scheduled tasks', cronDesc: 'Five-field cron expressions are supported. Example: */30 * * * * runs every 30 minutes.', cronName: 'Name', cronExpr: 'Cron expression', addCron: 'Add scheduled inspection',
+    browserTitle: '6. Browser runtime', browserChecking: 'Checking browser runtime…', browserEnvHint: 'Local Chromium is the default. For a cloud browser, set OPENCARY_BROWSER_WS_URL or OPENCARY_CDP_URL before startup. Never expose an unauthenticated CDP port to the public Internet.',
+    integrationsTitle: '7. Channels, search and email', dingtalkTitle: 'DingTalk Stream', dingtalkDesc: 'Requires enterprise Client ID, Client Secret, bot capability, Stream mode, and publication.', enableDingTalk: 'Enable DingTalk Stream', robotCode: 'Robot code (optional)', enableChatApproval: 'Allow chat approval', dingtalkApprovers: 'Approver staff IDs, comma separated; empty denies chat approval', saveDingTalk: 'Save DingTalk',
+    wecomTitle: 'WeCom self-built application', callbackUrl: 'Callback URL:', enableWeCom: 'Enable WeCom callback', wecomApprovers: 'Approver user IDs, comma separated', saveWeCom: 'Save WeCom',
+    searchTitle: 'Web search', saveSearch: 'Save search', smtpHost: 'SMTP host', port: 'Port', account: 'Account', smtpHint: 'The password is provided through OPENCARY_SMTP_PASS. The test build uses dry-run mode until SMTP mode is explicitly enabled.', saveEmail: 'Save email settings',
+    wizardTitle: 'OpenCary setup wizard', welcomeTitle: 'Welcome', welcomeDesc: 'OpenCary is a self-hosted, persistent work-task runtime. Choose your language. You can change it later in the header.', language: 'Language',
+    wizardModelTitle: 'Work model gate', wizardModelDesc: 'Simple inspection, notes, and approval templates do not require planning models. AI work tasks require chat, tool calling, and planning capabilities. Quota, invalid keys, 429 throttling, timeouts, and provider outages are surfaced before creation.', wizardSkipModel: 'You can skip this and configure the model later. AI work tasks stay blocked until the gate passes.',
+    wizardBrowserTitle: 'Browser and channels', wizardBrowserDesc: 'Local Chromium is used by default. For a cloud browser, configure OPENCARY_BROWSER_WS_URL or OPENCARY_CDP_URL in the service environment and restart.', wizardChannelsDesc: 'DingTalk, WeCom, and external bridge channels can be configured later. Real callbacks require credentials, publication, and HTTPS where applicable.', wizardTestNote: 'This is a test preview. Do not expose the unauthenticated console to the public Internet.',
+    back: 'Back', next: 'Next', finish: 'Finish',
+    modelReady: 'L3 work model ready: {model}.', modelNotReady: 'AI work tasks are blocked.',
+    block_not_configured: 'No model provider is configured.', block_no_api_key: 'The model has no API key.', block_capability: 'The selected model does not support the required tool-calling/planning capability. Choose an L3-capable model.',
+    block_quota_exhausted: 'Model balance, quota, or free allowance is insufficient. Top up, replace the key, or switch models.', block_invalid_key: 'The model key is invalid, expired, or unauthorized.', block_forbidden: 'The provider denied access. Check model activation, permissions, or account restrictions.',
+    block_rate_limited: 'The model is rate limited or at concurrency limit. Retry later, reduce concurrency, or add backup keys/models.', block_provider_error: 'The model provider is temporarily unavailable. Fail over or retry later.', block_timeout: 'The model request timed out. Retry or switch to a faster model.', block_bad_request: 'The provider rejected the request parameters, message format, or context length.', block_model_not_found: 'The model ID does not exist, is deprecated, or is not activated.', block_context_length: 'The request exceeds the model context window.', block_content_filtered: 'The request was blocked by provider content safety policy.', block_network_error: 'Cannot connect to the model endpoint. Check URL, DNS, network, firewall, or proxy.', block_unknown: 'The model is unavailable. Check the error details and selected default model.',
+    taskCreated: 'Task created: {id}', taskCreateFailed: 'Task was not created.', saved: 'Saved.', testing: 'Testing…', saveFirst: 'Save model settings before testing.',
+    approve: 'Approve', reject: 'Reject', resume: 'Resume', noTasks: 'No tasks yet.', browserLocal: 'Local browser: {value}', browserRemote: 'Remote/cloud browser: {mode} {endpoint}', browserMissing: 'No local Chromium found and no remote endpoint is configured.',
+  },
+  'zh-CN': {
+    headerSubtitle: '自托管持久工作 Agent · 测试预览版',
+    modelTitle: '1. 模型与能力门槛',
+    modelDesc: '支持 OpenAI 兼容协议。API Key 仅保存在本机数据目录，不会进入源码包或安装包。',
+    providerPreset: '供应商预设', errorCatalog: '常见模型报错与处理方式', errorCode: '错误码', errorMeaning: '含义', errorAction: '建议操作',
+    providerName: 'Provider 名称', baseUrl: 'Base URL', modelIds: '模型 ID（英文逗号分隔）', apiKeys: 'API Key（多把用英文逗号分隔）',
+    defaultModel: '默认工作模型', declarePlanning: '供应商已确认支持工具调用与规划',
+    saveModel: '保存模型池', testWorkModel: '测试 L3 工作模型', refreshCapabilities: '刷新能力评估', rawDiagnostics: '原始能力诊断',
+    taskTitle: '2. 创建工作任务', template: '模板', tplAgent: 'AI 工作任务（需通过 L3 门槛）', tplInspect: '只读系统巡检', tplNote: '写入 Markdown 笔记', tplEmail: '发送邮件（需审批）',
+    taskTitleLabel: '任务标题', requestLabel: '工作请求', noteName: '笔记文件名', noteContent: '笔记内容', mailTo: '收件人', mailSubject: '主题', mailText: '正文', createTask: '创建并执行',
+    chatTitle: '3. 对话入口', chatDesc: '巡检、任务列表等固定指令不依赖 L3 模型；自然语言工作任务必须通过模型门槛。', chatWelcome: 'OpenCary 控制台已就绪。', chatPlaceholder: '输入消息后回车', send: '发送',
+    approvalTitle: '4. 审批与检查点', refreshTasks: '刷新任务', approvalHint: '高风险邮件、外部写入和企业数据修改必须审批。',
+    taskCol: '任务', statusCol: '状态', stepsCol: '步骤', actionsCol: '操作', resultCol: '结果/错误',
+    cronTitle: '5. 定时任务', cronDesc: '支持五段 Cron 表达式，例如 */30 * * * * 表示每 30 分钟。', cronName: '名称', cronExpr: 'Cron 表达式', addCron: '新增定时巡检',
+    browserTitle: '6. 浏览器运行时', browserChecking: '正在检查浏览器运行时…', browserEnvHint: '默认使用本地 Chromium；云端浏览器可在启动前设置 OPENCARY_BROWSER_WS_URL 或 OPENCARY_CDP_URL。不要把未鉴权 CDP 端口暴露到公网。',
+    integrationsTitle: '7. 渠道、搜索与邮件', dingtalkTitle: '钉钉 Stream', dingtalkDesc: '需要企业 Client ID、Client Secret、机器人能力、Stream 模式和发布状态。', enableDingTalk: '启用钉钉长连接', robotCode: 'Robot Code（可选）', enableChatApproval: '允许聊天审批', dingtalkApprovers: '审批人员工 ID，英文逗号分隔；为空时拒绝聊天审批', saveDingTalk: '保存钉钉配置',
+    wecomTitle: '企业微信自建应用', callbackUrl: '回调地址：', enableWeCom: '启用企业微信回调', wecomApprovers: '审批人 UserID，英文逗号分隔', saveWeCom: '保存企业微信配置',
+    searchTitle: '联网搜索', saveSearch: '保存搜索配置', smtpHost: 'SMTP Host', port: '端口', account: '账号', smtpHint: '密码通过 OPENCARY_SMTP_PASS 提供；显式切换 SMTP 模式前，测试版保持 dry-run。', saveEmail: '保存邮件配置',
+    wizardTitle: 'OpenCary 首次安装向导', welcomeTitle: '欢迎使用', welcomeDesc: 'OpenCary 是自托管、可持久化恢复的工作任务运行时。请选择语言，之后可在页头切换。', language: '界面语言',
+    wizardModelTitle: '工作模型门槛', wizardModelDesc: '固定巡检、笔记和审批模板不需要规划模型；AI 工作任务要求模型具备对话、工具调用和规划能力。余额不足、Key 失效、429 限流、超时和供应商故障都会在创建前明确提示。', wizardSkipModel: '可以跳过并稍后配置；通过门槛前 AI 工作任务会保持拦截。',
+    wizardBrowserTitle: '浏览器与渠道', wizardBrowserDesc: '默认使用本地 Chromium；云端浏览器需在服务环境中配置 OPENCARY_BROWSER_WS_URL 或 OPENCARY_CDP_URL 后重启。', wizardChannelsDesc: '钉钉、企业微信和外部 Bridge 可稍后配置；真实回调依赖凭证、发布状态以及必要的 HTTPS。', wizardTestNote: '当前为测试预览版，请勿将未启用认证的控制台暴露到公网。',
+    back: '上一步', next: '下一步', finish: '完成',
+    modelReady: 'L3 工作模型可用：{model}。', modelNotReady: 'AI 工作任务当前被拦截。',
+    block_not_configured: '尚未配置模型供应商。', block_no_api_key: '模型缺少 API Key。', block_capability: '当前模型不满足工具调用/规划能力门槛，请选择 L3 能力模型。',
+    block_quota_exhausted: '模型余额、套餐额度或免费额度不足，请充值、更换 Key 或切换模型。', block_invalid_key: '模型 Key 无效、过期或无权限。', block_forbidden: '供应商拒绝访问，请检查模型开通状态、权限或账号限制。',
+    block_rate_limited: '模型触发 QPS、并发或频率限制，请稍后重试、降低并发或增加备用 Key/模型。', block_provider_error: '模型供应商暂时异常，可故障转移或稍后重试。', block_timeout: '模型请求超时，请重试或切换更快模型。', block_bad_request: '供应商拒绝请求参数、消息格式或上下文长度。', block_model_not_found: '模型 ID 不存在、已下线或当前 Key 未开通。', block_context_length: '请求超过模型上下文窗口，请缩短内容或更换长上下文模型。', block_content_filtered: '请求被供应商内容安全策略拦截。', block_network_error: '无法连接模型端点，请检查 URL、DNS、网络、防火墙或代理。', block_unknown: '模型当前不可用，请查看详细错误或重新选择默认模型。',
+    taskCreated: '任务已创建：{id}', taskCreateFailed: '任务未创建。', saved: '已保存。', testing: '测试中…', saveFirst: '请先保存模型配置。',
+    approve: '批准', reject: '拒绝', resume: '恢复', noTasks: '暂无任务。', browserLocal: '本地浏览器：{value}', browserRemote: '远程/云端浏览器：{mode} {endpoint}', browserMissing: '未找到本地 Chromium，也未配置远程浏览器端点。',
+  }
+};
+
+let lang = localStorage.getItem('opencary_lang') || 'en';
+function t(key, vars = {}) {
+  const value = I18N[lang]?.[key] ?? I18N.en[key] ?? key;
+  return String(value).replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? '');
+}
+function applyI18n() {
+  document.documentElement.lang = lang === 'zh-CN' ? 'zh-CN' : 'en';
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  $('langToggle').textContent = lang === 'en' ? '中文' : 'EN';
+  renderErrorCatalog();
+}
+function toggleLanguage() {
+  lang = lang === 'en' ? 'zh-CN' : 'en';
+  localStorage.setItem('opencary_lang', lang);
+  applyI18n();
+  loadCapabilities(); loadTasks(); loadChannels(); loadDiagnostics();
+}
+
+const $ = (id) => document.getElementById(id);
+async function api(path, options = {}) {
+  const token = localStorage.getItem('opencary_admin_token');
+  const res = await fetch(path, {
+    ...options,
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  if (res.status === 401) {
+    const next = window.prompt('OpenCary admin token:');
+    if (next) {
+      localStorage.setItem('opencary_admin_token', next.trim());
+      return api(path, options);
+    }
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const error = new Error(data.message || data.error || `HTTP ${res.status}`);
+    error.data = data;
+    throw error;
+  }
+  return data;
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function status(s) { return `<span class="status ${esc(s)}">${esc(s)}</span>`; }
+function blockText(block) {
+  const key = `block_${block.category || block.code}`;
+  const translated = I18N[lang]?.[key] ?? I18N.en[key];
+  return translated || block.message || t('block_unknown');
+}
+
+const MODEL_PRESETS = {
+  deepseek: { baseUrl: 'https://api.deepseek.com/v1', models: 'deepseek-chat,deepseek-reasoner' },
+  zhipu: { baseUrl: 'https://open.bigmodel.cn/api/paas/v4', models: 'glm-4-flash,glm-4.5-flash,glm-4.5,glm-4.6' },
+  moonshot: { baseUrl: 'https://api.moonshot.cn/v1', models: 'moonshot-v1-8k,moonshot-v1-32k,moonshot-v1-128k' },
+  qwen: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', models: 'qwen-plus,qwen-max,qwen-turbo,qwen3-coder-plus' },
+  siliconflow: { baseUrl: 'https://api.siliconflow.cn/v1', models: 'deepseek-ai/DeepSeek-V3,Qwen/Qwen3-Coder' },
+  openai: { baseUrl: 'https://api.openai.com/v1', models: 'gpt-4o-mini,gpt-4.1-mini,gpt-4o' },
+};
+
+function applyPreset(prefix = '') {
+  const selectId = prefix === 'wizard' ? 'wizardPreset' : 'providerPreset';
+  const preset = MODEL_PRESETS[$(selectId).value];
+  if (!preset) return;
+  if (prefix === 'wizard') {
+    $('wizardBaseUrl').value = preset.baseUrl;
+    $('wizardModels').value = preset.models;
+  } else {
+    $('baseUrl').value = preset.baseUrl;
+    $('models').value = preset.models;
+  }
+}
+
+let errorCatalogData = [];
+function renderErrorCatalog() {
+  if (!$('errorRows')) return;
+  $('errorRows').innerHTML = errorCatalogData.map((item) => {
+    const meaning = lang === 'zh-CN' ? item.zh : item.en;
+    const action = lang === 'zh-CN' ? item.actionZh : item.actionEn;
+    return `<tr><td><code>${esc(item.category)}</code></td><td>${item.http}</td><td>${esc(meaning)}</td><td class="muted">${esc(action)}</td></tr>`;
+  }).join('');
+}
+async function loadErrorCatalog() {
+  try {
+    const data = await api('/api/model/errors');
+    errorCatalogData = data.categories || [];
+    renderErrorCatalog();
+  } catch {}
+}
+
+$('template').onchange = () => {
+  const value = $('template').value;
+  $('emailFields').hidden = value !== 'email';
+  $('noteFields').hidden = value !== 'note';
+  $('agentFields').hidden = value !== 'agent_request';
+};
+
+async function init() {
+  applyI18n();
+  const cfg = await api('/api/config');
+  if (cfg.models) {
+    $('defaultModelId').dataset.saved = cfg.models.defaultModelId || '';
+    const first = cfg.models.providers?.[0];
+    if (first) {
+      $('providerName').value = first.name || first.id || 'default';
+      $('baseUrl').value = first.baseUrl || '';
+      $('models').value = (first.models || []).map(m => typeof m === 'string' ? m : m.id).join(',');
+      const explicitPlanning = (first.models || []).some(m => typeof m === 'object' && (m.capabilities || []).includes('planning'));
+      $('declarePlanning').checked = explicitPlanning;
+    }
+  }
+  if (cfg.email) {
+    $('smtpHost').value = cfg.email.host || '';
+    $('smtpPort').value = cfg.email.port || 465;
+    $('smtpUser').value = cfg.email.user || '';
+  }
+  if (cfg.channels?.dingtalk) {
+    const dt = cfg.channels.dingtalk;
+    $('dtEnabled').checked = Boolean(dt.enabled);
+    $('dtClientId').value = dt.clientId || '';
+    $('dtRobotCode').value = dt.robotCode || '';
+    $('dtApprovalEnabled').checked = Boolean(dt.approvalChatEnabled);
+    $('dtApprovers').value = (dt.approverStaffIds || []).join(',');
+    $('dtClientSecret').placeholder = dt.clientSecret ? 'Saved; leave blank to keep unchanged' : 'Client Secret';
+  }
+  if (cfg.channels?.wecom) {
+    const wc = cfg.channels.wecom;
+    $('wcEnabled').checked = Boolean(wc.enabled);
+    $('wcCorpId').value = wc.corpId || '';
+    $('wcAgentId').value = wc.agentId || '';
+    $('wcToken').value = wc.token || '';
+    $('wcApprovalEnabled').checked = Boolean(wc.approvalChatEnabled);
+    $('wcApprovers').value = (wc.approverUserIds || []).join(',');
+    $('wcAesKey').placeholder = wc.encodingAesKey ? 'Saved; leave blank to keep unchanged' : 'EncodingAESKey';
+    $('wcSecret').placeholder = wc.secret ? 'Saved; leave blank to keep unchanged' : 'Secret';
+  }
+  $('wecomCallbackUrl').textContent = `${location.origin}/api/channels/wecom/callback`;
+  if (cfg.search?.hasApiKey) $('searchKey').placeholder = 'Saved; enter a new value to replace';
+
+  await Promise.all([loadTasks(), loadCrons(), loadChannels(), loadCapabilities(), loadDiagnostics(), loadErrorCatalog()]);
+  maybeShowWizard(cfg);
+}
+
+function modelPayload(prefix = '') {
+  const get = (id) => $(prefix + id);
+  const ids = get('Models').value.split(',').map(s => s.trim()).filter(Boolean);
+  const declare = prefix === 'wizard' ? $('wizardDeclarePlanning').checked : $('declarePlanning').checked;
+  const models = ids.map(id => declare
+    ? { id, capabilities: ['chat', 'toolCalling', 'planning'] }
+    : id);
+  return {
+    id: 'default',
+    name: prefix ? 'default' : ($('providerName').value || 'default'),
+    type: 'openai-compatible',
+    baseUrl: get('BaseUrl').value.trim(),
+    apiKeys: get('ApiKey').value.split(',').map(s => s.trim()).filter(Boolean),
+    models,
+  };
+}
+
+async function saveModel() {
+  $('modelMsg').textContent = t('testing');
+  const provider = modelPayload();
+  const defaultModelId = $('defaultModelId').value || $('models').value.split(',')[0]?.trim() || '';
+  await api('/api/setup', { method: 'POST', body: JSON.stringify({ models: { providers: [provider], defaultModelId } }) });
+  $('apiKeys').value = '';
+  $('modelMsg').textContent = t('saved');
+  await loadCapabilities();
+}
+
+async function checkModel(level = 'L1') {
+  $('capResult').textContent = t('testing');
+  try {
+    const r = await api('/api/model/check', { method: 'POST', body: JSON.stringify({ message: 'ping', level }) });
+    $('capResult').textContent = JSON.stringify(r, null, 2);
+  } catch (e) {
+    $('capResult').textContent = JSON.stringify(e.data || { message: e.message }, null, 2);
+    renderPreflight({ ok: false, blockers: [e.data || { category: 'unknown', message: e.message }] });
+  }
+}
+
+function renderPreflight(pf) {
+  const banner = $('modelBanner');
+  if (!pf) { banner.className = 'banner'; banner.textContent = ''; return; }
+  if (pf.ok) {
+    banner.className = 'banner show ok';
+    banner.textContent = t('modelReady', { model: pf.selected?.model || pf.defaultModelId || '' });
+    return;
+  }
+  const blockers = (pf.blockers || []).map(blockText).filter(Boolean);
+  banner.className = 'banner show danger';
+  banner.textContent = `${t('modelNotReady')} ${[...new Set(blockers)].join(' ')}`;
+}
+
+async function loadCapabilities() {
+  try {
+    const [caps, pf] = await Promise.all([
+      api('/api/capabilities?level=L3'),
+      api('/api/model/preflight?level=L3'),
+    ]);
+    renderPreflight(pf);
+    $('capResult').textContent = JSON.stringify({ capabilities: caps, preflight: pf }, null, 2);
+    const ids = [...new Set((caps.providers || []).flatMap(p => p.models.map(m => m.model)))];
+    const saved = $('defaultModelId').dataset.saved || pf.defaultModelId || ids[0] || '';
+    $('defaultModelId').innerHTML = ids.map(id => `<option value="${esc(id)}" ${id === saved ? 'selected' : ''}>${esc(id)}</option>`).join('');
+  } catch (e) {
+    $('capResult').textContent = e.message;
+  }
+}
+
+async function createTask() {
+  const template = $('template').value;
+  let input = {};
+  if (template === 'email') {
+    input = { to: $('mailTo').value, subject: $('mailSubject').value, text: $('mailText').value };
+  } else if (template === 'note') {
+    input = { name: $('noteName').value, content: $('noteContent').value };
+  } else if (template === 'agent_request') {
+    input = { request: $('agentRequest').value };
+  }
+  $('taskMsg').textContent = '';
+  try {
+    const task = await api('/api/tasks', { method: 'POST', body: JSON.stringify({ title: $('title').value, template, input }) });
+    $('taskMsg').textContent = t('taskCreated', { id: task.id });
+    setTimeout(loadTasks, 500);
+  } catch (e) {
+    $('taskMsg').textContent = e.message || t('taskCreateFailed');
+    $('taskMsg').style.color = 'var(--danger)';
+  }
+}
+
+async function loadTasks() {
+  const tasks = await api('/api/tasks');
+  if (!tasks.length) { $('taskRows').innerHTML = `<tr><td colspan="5" class="muted">${t('noTasks')}</td></tr>`; return; }
+  $('taskRows').innerHTML = tasks.slice(0, 20).map(task => {
+    const step = (task.steps || []).find(s => s.status === 'waiting_approval') || task.steps?.[task.checkpoint] || task.steps?.[0];
+    const result = step?.result ? JSON.stringify(step.result).slice(0, 220) : (task.error || '');
+    const actions = task.status === 'waiting_approval' && step
+      ? `<button class="small" onclick="approve('${task.id}','${step.id}')">${t('approve')}</button>
+         <button class="small danger" onclick="reject('${task.id}','${step.id}')">${t('reject')}</button>`
+      : ['failed','waiting_model','paused'].includes(task.status)
+        ? `<button class="small secondary" onclick="resume('${task.id}')">${t('resume')}</button>` : '';
+    return `<tr><td><div>${esc(task.title)}</div><div class="muted">${esc(task.id)}</div></td><td>${status(task.status)}</td>
+      <td>${esc(step?.title || '')}<div class="muted">${esc(step?.status || '')}</div></td><td>${actions}</td>
+      <td class="muted">${esc(result)}</td></tr>`;
+  }).join('');
+}
+
+async function approve(id, step) { await api(`/api/tasks/${id}/approve`, { method:'POST', body: JSON.stringify({ stepId: step }) }); loadTasks(); }
+async function reject(id, step) { await api(`/api/tasks/${id}/reject`, { method:'POST', body: JSON.stringify({ stepId: step }) }); loadTasks(); }
+async function resume(id) { await api(`/api/tasks/${id}/resume`, { method:'POST' }); setTimeout(loadTasks, 500); }
+
+async function sendChat() {
+  const input = $('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  $('chat').insertAdjacentHTML('beforeend', `<div class="bubble user">${esc(text)}</div>`);
+  input.value = '';
+  try {
+    const r = await api('/api/chat', { method:'POST', body: JSON.stringify({ text }) });
+    $('chat').insertAdjacentHTML('beforeend', `<div class="bubble bot">${esc(r.reply || r.error || '')}</div>`);
+  } catch (e) {
+    $('chat').insertAdjacentHTML('beforeend', `<div class="bubble bot">${esc(e.message)}</div>`);
+  }
+  loadTasks();
+}
+
+async function addCron() {
+  await api('/api/cron', { method:'POST', body: JSON.stringify({ name: $('cronName').value, expr: $('cronExpr').value, template:'system_inspection' }) });
+  $('cronName').value = ''; $('cronExpr').value = '';
+  loadCrons();
+}
+async function loadCrons() {
+  const jobs = await api('/api/cron');
+  $('cronRows').innerHTML = jobs.map(j => `<tr><td>${esc(j.name)}<div class="muted">${esc(j.expr)} · ${esc(j.nextRunAt)}</div></td>
+    <td>${status(j.enabled ? 'ready' : 'cancelled')}</td>
+    <td><button class="small secondary" onclick="runCron('${j.id}')">Run</button></td></tr>`).join('');
+}
+async function runCron(id) { await api(`/api/cron/${id}/run`, { method:'POST' }); loadTasks(); }
+
+async function loadChannels() {
+  const list = await api('/api/channels');
+  $('channels').innerHTML = list.map(c => `<p><strong>${esc(c.name)}</strong> ${status(c.ready ? 'ready' : 'waiting_model')}<br><span class="muted">${esc(c.message)}</span></p>`).join('');
+}
+
+async function loadDiagnostics() {
+  try {
+    const d = await api('/api/diagnostics');
+    const browser = (d.checks || []).find(x => x.id === 'browser');
+    if (!browser) return;
+    const endpoint = browser.endpoint ? ` ${browser.endpoint}` : '';
+    $('browserStatus').textContent = browser.mode === 'local'
+      ? t('browserLocal', { value: browser.executable || t('browserMissing') })
+      : t('browserRemote', { mode: browser.mode, endpoint });
+    $('browserDetail').hidden = false;
+    $('browserDetail').textContent = JSON.stringify({ mode: browser.mode, executable: browser.executable, chineseFonts: browser.chineseFonts, endpoint: browser.endpoint }, null, 2);
+  } catch {}
+}
+
+async function saveDingTalk() {
+  const dingtalk = {
+    enabled: $('dtEnabled').checked, mode: 'stream', clientId: $('dtClientId').value.trim(), robotCode: $('dtRobotCode').value.trim(),
+    approvalChatEnabled: $('dtApprovalEnabled').checked, approverStaffIds: $('dtApprovers').value.split(',').map(s => s.trim()).filter(Boolean),
+  };
+  const secret = $('dtClientSecret').value.trim();
+  if (secret) dingtalk.clientSecret = secret;
+  await api('/api/setup', { method: 'POST', body: { channels: { dingtalk } } });
+  $('dtClientSecret').value = '';
+  await loadChannels();
+  alert(lang === 'zh-CN' ? '钉钉配置已保存。重启服务后建立 Stream 连接。' : 'DingTalk settings saved. Restart the service to establish Stream connection.');
+}
+
+async function saveWeCom() {
+  const wecom = {
+    enabled: $('wcEnabled').checked, corpId: $('wcCorpId').value.trim(), agentId: $('wcAgentId').value.trim(), token: $('wcToken').value.trim(),
+    approvalChatEnabled: $('wcApprovalEnabled').checked, approverUserIds: $('wcApprovers').value.split(',').map(s => s.trim()).filter(Boolean),
+  };
+  const secret = $('wcSecret').value.trim();
+  const aesKey = $('wcAesKey').value.trim();
+  if (secret) wecom.secret = secret;
+  if (aesKey) wecom.encodingAesKey = aesKey;
+  await api('/api/setup', { method: 'POST', body: { channels: { wecom } } });
+  $('wcSecret').value = ''; $('wcAesKey').value = '';
+  await loadChannels();
+  alert(lang === 'zh-CN' ? '企业微信配置已保存。请确认 HTTPS 回调、Token、EncodingAESKey 和应用权限。' : 'WeCom settings saved. Verify HTTPS callback, credentials, and application permissions.');
+}
+
+async function saveSearch() {
+  const apiKey = $('searchKey').value.trim();
+  const search = { provider:'tavily' };
+  if (apiKey) search.apiKey = apiKey;
+  await api('/api/setup', { method: 'POST', body: { search } });
+  $('searchKey').value = '';
+  alert(lang === 'zh-CN' ? '搜索配置已保存。' : 'Search settings saved.');
+}
+
+async function saveEmail() {
+  await api('/api/setup', { method: 'POST', body: { email: { enabled:false, mode:'dry-run', host:$('smtpHost').value, port:Number($('smtpPort').value), user:$('smtpUser').value, from:$('smtpUser').value, passEnv:'OPENCARY_SMTP_PASS' } } });
+  alert(lang === 'zh-CN' ? '已保存；当前仍为 dry-run。' : 'Saved; dry-run remains active.');
+}
+
+let wizardStep = 0;
+function maybeShowWizard(cfg) {
+  if (localStorage.getItem('opencary_onboarded_v1') === '1') return;
+  const hasModel = (cfg.models?.providers || []).some(p => (p.models || []).length && (p.apiKeys || []).length);
+  if (hasModel) { localStorage.setItem('opencary_onboarded_v1', '1'); return; }
+  $('wizard').hidden = false;
+}
+function renderWizard() {
+  document.querySelectorAll('.wizard-step').forEach(el => { el.hidden = Number(el.dataset.step) !== wizardStep; });
+  document.querySelectorAll('[data-step-pill]').forEach(el => el.classList.toggle('active', Number(el.dataset.stepPill) === wizardStep));
+  $('wizardPrev').hidden = wizardStep === 0;
+  $('wizardNext').hidden = wizardStep === 2;
+  $('wizardFinish').hidden = wizardStep !== 2;
+}
+function wizardNext() {
+  if (wizardStep === 0) {
+    lang = $('wizardLang').value;
+    localStorage.setItem('opencary_lang', lang);
+    applyI18n();
+  }
+  wizardStep = Math.min(2, wizardStep + 1);
+  renderWizard();
+}
+function wizardPrev() { wizardStep = Math.max(0, wizardStep - 1); renderWizard(); }
+async function finishWizard() {
+  const baseUrl = $('wizardBaseUrl').value.trim();
+  const modelIds = $('wizardModels').value.trim();
+  const apiKey = $('wizardApiKey').value.trim();
+  if (baseUrl && modelIds && apiKey) {
+    const provider = modelPayload('wizard');
+    await api('/api/setup', { method: 'POST', body: JSON.stringify({ models: { providers: [provider], defaultModelId: provider.models[0]?.id || '' } }) });
+  }
+  localStorage.setItem('opencary_onboarded_v1', '1');
+  $('wizard').hidden = true;
+  await init();
+}
+
+init().catch(e => alert(e.message));
+setInterval(loadTasks, 5000);
+</script>
+</body>
+</html>

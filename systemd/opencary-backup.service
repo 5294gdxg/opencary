@@ -1,0 +1,16 @@
+[Unit]
+Description=OpenCary local data backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=opencary
+Group=opencary
+WorkingDirectory=/opt/opencary
+Environment=OPENCARY_DATA_DIR=/var/lib/opencary
+ExecStart=/usr/bin/node src/cli.js backup
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/opencary

@@ -1,0 +1,24 @@
+[Unit]
+Description=OpenCary self-hosted agent runtime
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=opencary
+Group=opencary
+WorkingDirectory=/opt/opencary
+EnvironmentFile=-/etc/opencary/opencary.env
+Environment=OPENCARY_DATA_DIR=/var/lib/opencary
+ExecStart=/usr/bin/node src/cli.js start
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/opencary
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,24 @@
+{
+  "name": "opencary",
+  "version": "0.6.0",
+  "private": false,
+  "type": "module",
+  "description": "OpenCary - self-hosted durable work-task agent runtime",
+  "bin": {
+    "opencary": "src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/cli.js start",
+    "test": "node --test test/*.test.js",
+    "smoke": "./scripts/smoke.sh"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "dingtalk-stream": "^2.1.6-beta.1",
+    "mammoth": "^1.13.1",
+    "pdfjs-dist": "^6.5.438"
+  }
+}

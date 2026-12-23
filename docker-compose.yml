@@ -1,0 +1,22 @@
+services:
+  opencary:
+    build: .
+    image: opencary:0.6.0
+    container_name: opencary
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - opencary-data:/data
+    environment:
+      OPENCARY_AUTH_ENABLED: "true"
+      # 建议在部署目录 .env 中固定：OPENCARY_ADMIN_TOKEN=...
+      OPENCARY_ADMIN_TOKEN: "${OPENCARY_ADMIN_TOKEN:-}"
+      # OPENCARY_BRIDGE_TOKEN: "${OPENCARY_BRIDGE_TOKEN:-}"
+      # OPENCARY_SMTP_PASS: "${OPENCARY_SMTP_PASS:-}"
+      # 云端浏览器二选一：直连 WebSocket 优先，其次 CDP HTTP 端点
+      # OPENCARY_BROWSER_WS_URL: "${OPENCARY_BROWSER_WS_URL:-}"
+      # OPENCARY_CDP_URL: "${OPENCARY_CDP_URL:-}"
+
+volumes:
+  opencary-data:
